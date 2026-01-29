@@ -32,12 +32,22 @@ function createRoom() {
     gameState.myName = name;
     gameState.isHost = true;
     
-    // PeerJS 초기화
-    peer = new Peer();
+    // PeerJS 초기화 (공개 서버 사용)
+    peer = new Peer({
+        config: {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:global.stun.twilio.com:3478' }
+            ]
+        }
+    });
     
     peer.on('open', (id) => {
-        gameState.roomCode = id.substring(0, 6).toUpperCase();
-        document.getElementById('roomCodeDisplay').textContent = gameState.roomCode;
+        // 전체 Peer ID를 방 코드로 사용
+        gameState.roomCode = id;
+        gameState.hostPeerId = id;
+        document.getElementById('roomCodeDisplay').textContent = id;
+        console.log('방 생성됨. Peer ID:', id);
         
         gameState.players = [{ name: name, id: peer.id, isHost: true }];
         updatePlayersList();
@@ -48,7 +58,13 @@ function createRoom() {
     });
     
     peer.on('connection', (conn) => {
+        console.log('새로운 연결:', conn.peer);
         handleConnection(conn);
+    });
+    
+    peer.on('error', (err) => {
+        console.error('Peer 에러:', err);
+        alert('연결 오류가 발생했습니다: ' + err.type);
     });
 }
 
@@ -70,26 +86,48 @@ function joinRoom() {
     gameState.myName = name;
     gameState.roomCode = roomCode;
     
-    peer = new Peer();
+    peer = new Peer({
+        config: {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:global.stun.twilio.com:3478' }
+            ]
+        }
+    });
     
     peer.on('open', (id) => {
-        // 호스트에게 연결
-        const conn = peer.connect(roomCode.toLowerCase());
+        console.log('Peer 생성됨:', id);
+        console.log('호스트에게 연결 시도:', roomCode);
+        
+        // 전체 Peer ID로 연결
+        const conn = peer.connect(roomCode);
         
         conn.on('open', () => {
+            console.log('호스트에 연결 성공!');
             conn.send({
                 type: 'join',
                 player: { name: name, id: id }
             });
+            showScreen('lobbyScreen');
+            document.getElementById('roomCodeDisplay').textContent = roomCode;
+        });
+        
+        conn.on('error', (err) => {
+            console.error('연결 에러:', err);
+            alert('방에 연결할 수 없습니다. 방 코드를 확인해주세요.');
         });
         
         handleConnection(conn);
-        showScreen('lobbyScreen');
-        document.getElementById('roomCodeDisplay').textContent = roomCode;
     });
     
     peer.on('connection', (conn) => {
+        console.log('역방향 연결:', conn.peer);
         handleConnection(conn);
+    });
+    
+    peer.on('error', (err) => {
+        console.error('Peer 에러:', err);
+        alert('연결 오류: ' + err.type);
     });
 }
 
